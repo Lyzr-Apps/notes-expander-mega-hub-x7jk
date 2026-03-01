@@ -1,0 +1,12 @@
+{
+  "agents": {
+    "notes_display_agent": {
+      "agent_id": "69a3ea9d919a2439884b7296",
+      "name": "Notes Display Agent",
+      "type": "single",
+      "model": "gpt-4.1",
+      "provider": "openai",
+      "temperature": 0.3
+    }
+  }
+}

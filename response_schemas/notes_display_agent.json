@@ -1,0 +1,13 @@
+{
+  "agent_name": "Notes Display Agent",
+  "agent_type": "json",
+  "accessor": "json",
+  "has_module_outputs": false,
+  "schema": {
+    "title": "string - The topic title",
+    "content": "string - The full markdown-formatted notes content",
+    "summary": "string - A brief one-line summary of the topic"
+  },
+  "access_pattern": "result.response.result.title, result.response.result.content, result.response.result.summary",
+  "notes": "Access parsed JSON from result.response.result object. Fields: title (string), content (string with markdown), summary (string)."
+}

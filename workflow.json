@@ -1,0 +1,32 @@
+{
+  "nodes": [
+    {
+      "id": "input_node",
+      "type": "Input",
+      "label": "Topic Selection",
+      "nodeCategory": "input"
+    },
+    {
+      "id": "notes_display_agent",
+      "type": "Agent",
+      "label": "Notes Display Agent",
+      "nodeCategory": "agent"
+    },
+    {
+      "id": "output_node",
+      "type": "Output",
+      "label": "Content Display",
+      "nodeCategory": "end"
+    }
+  ],
+  "edges": [
+    {
+      "source": "input_node",
+      "target": "notes_display_agent"
+    },
+    {
+      "source": "notes_display_agent",
+      "target": "output_node"
+    }
+  ]
+}

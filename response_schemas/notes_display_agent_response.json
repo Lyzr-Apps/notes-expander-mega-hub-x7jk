@@ -1,0 +1,18 @@
+{
+  "agent_name": "Notes Display Agent",
+  "agent_id": "69a3ea9d919a2439884b7296",
+  "description": "Processes and formats note content with markdown rendering when a topic is selected; provides rich-text formatted output for the main content panel",
+  "agent_type": "json",
+  "accessor": "result",
+  "auto_generated": true,
+  "response_schema": {
+    "title": "string",
+    "content": "string",
+    "summary": "string"
+  },
+  "example_response": {
+    "title": "The topic title",
+    "content": "The full markdown-formatted notes content",
+    "summary": "A brief one-line summary of the topic"
+  }
+}
