@@ -115,29 +115,93 @@ function parseAgentResponse(response: any): NotesData | null {
   try {
     if (!response) return null
 
+    console.log('[TopicVault] Raw agent response:', JSON.stringify(response, null, 2))
+
+    // Path 1: response.response.result (standard normalized path)
     let result = response?.response?.result
-    if (typeof result === 'string') {
-      try {
-        result = JSON.parse(result)
-      } catch {
-        return { title: '', content: result, summary: '' }
+    if (result) {
+      // If result is a string, try to parse as JSON
+      if (typeof result === 'string') {
+        try {
+          result = JSON.parse(result)
+        } catch {
+          return { title: '', content: result, summary: '' }
+        }
+      }
+      // If result has our expected fields
+      if (typeof result === 'object' && (result.title || result.content || result.summary)) {
+        return {
+          title: result.title ?? '',
+          content: result.content ?? '',
+          summary: result.summary ?? '',
+        }
+      }
+      // If result has a text field (normalizeResponse may wrap strings)
+      if (typeof result === 'object' && result.text) {
+        try {
+          const innerParsed = JSON.parse(result.text)
+          if (innerParsed && typeof innerParsed === 'object') {
+            return {
+              title: innerParsed.title ?? '',
+              content: innerParsed.content ?? '',
+              summary: innerParsed.summary ?? '',
+            }
+          }
+        } catch {
+          return { title: '', content: result.text, summary: '' }
+        }
       }
     }
 
-    if (result && typeof result === 'object') {
-      return {
-        title: result?.title ?? '',
-        content: result?.content ?? '',
-        summary: result?.summary ?? '',
-      }
-    }
-
+    // Path 2: response.response.message as fallback content
     if (response?.response?.message) {
-      return { title: '', content: response.response.message, summary: '' }
+      const msg = response.response.message
+      try {
+        const parsed = JSON.parse(msg)
+        if (parsed && typeof parsed === 'object' && (parsed.title || parsed.content)) {
+          return {
+            title: parsed.title ?? '',
+            content: parsed.content ?? '',
+            summary: parsed.summary ?? '',
+          }
+        }
+      } catch {
+        // Not JSON, use as raw content
+      }
+      return { title: '', content: msg, summary: '' }
     }
 
+    // Path 3: raw_response fallback
+    if (response?.raw_response) {
+      try {
+        const raw = typeof response.raw_response === 'string'
+          ? JSON.parse(response.raw_response)
+          : response.raw_response
+        if (raw?.title || raw?.content) {
+          return {
+            title: raw.title ?? '',
+            content: raw.content ?? '',
+            summary: raw.summary ?? '',
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    // Path 4: check if response itself has the fields directly
+    if (response?.title || response?.content) {
+      return {
+        title: response.title ?? '',
+        content: response.content ?? '',
+        summary: response.summary ?? '',
+      }
+    }
+
+    console.warn('[TopicVault] Could not parse agent response into notes data')
     return null
-  } catch {
+  } catch (e) {
+    console.error('[TopicVault] Parse error:', e)
     return null
   }
 }
@@ -176,23 +240,31 @@ export default function Page() {
     setActiveAgentId(AGENT_ID)
 
     try {
+      console.log('[TopicVault] Calling agent for topic:', topic)
       const result = await callAIAgent(
-        `Generate comprehensive educational notes about: ${topic}`,
+        `Generate comprehensive educational notes about: ${topic}. Return a JSON object with fields: title (string), content (string with full markdown), and summary (string with a one-line summary).`,
         AGENT_ID
       )
+      console.log('[TopicVault] Agent call result success:', result?.success)
 
-      if (result.success) {
+      if (result && result.success) {
         const parsed = parseAgentResponse(result)
-        if (parsed) {
+        if (parsed && (parsed.content || parsed.title)) {
           setNotesData(parsed)
         } else {
-          setError('Unable to parse the agent response. Please try again.')
+          setError('The agent returned an empty response. Please try again or use Sample Data mode.')
         }
       } else {
-        setError(result?.error ?? 'An unknown error occurred while fetching notes.')
+        const errorMsg = result?.error
+          || result?.response?.message
+          || result?.details
+          || 'An unknown error occurred while fetching notes.'
+        console.error('[TopicVault] Agent call failed:', errorMsg)
+        setError(errorMsg)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error. Please check your connection.')
+      console.error('[TopicVault] Agent call exception:', err)
+      setError(err instanceof Error ? err.message : 'Network error. Please check your connection and try again.')
     } finally {
       setLoadingTopic(null)
       setActiveAgentId(null)
@@ -231,9 +303,9 @@ export default function Page() {
         />
 
         {/* Main content area */}
-        <div className="flex-1 flex flex-col lg:flex-row overflow-hidden" style={{ height: 'calc(100vh - 73px)' }}>
+        <div className="flex-1 flex flex-col lg:flex-row min-h-0">
           {/* Topic Grid Panel - Left (30%) on desktop, top strip on mobile */}
-          <div className="lg:hidden w-full border-b border-border bg-card/50 overflow-hidden flex-shrink-0" style={{ maxHeight: '35vh', minHeight: '120px' }}>
+          <div className="lg:hidden w-full border-b border-border bg-card/50 flex-shrink-0 overflow-auto" style={{ maxHeight: '35vh', minHeight: '120px' }}>
             <TopicGrid
               topics={TOPICS}
               filteredTopics={filteredTopics}
@@ -242,7 +314,7 @@ export default function Page() {
               onSelectTopic={handleSelectTopic}
             />
           </div>
-          <div className="hidden lg:block lg:w-[30%] border-r border-border bg-card/50 overflow-hidden h-full">
+          <div className="hidden lg:flex lg:w-[30%] border-r border-border bg-card/50 flex-col min-h-0">
             <TopicGrid
               topics={TOPICS}
               filteredTopics={filteredTopics}
@@ -253,7 +325,7 @@ export default function Page() {
           </div>
 
           {/* Content Panel - Right (70%) */}
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-auto">
             <ContentPanel
               selectedTopic={selectedTopic}
               notesData={notesData}

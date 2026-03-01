@@ -87,6 +87,9 @@ export default function ContentPanel({ selectedTopic, notesData, loading, error,
     )
   }
 
+  const displayTitle = notesData.title || selectedTopic || ''
+  const displayContent = notesData.content || ''
+
   return (
     <ScrollArea className="h-full">
       <div className="p-6 lg:p-8">
@@ -94,7 +97,7 @@ export default function ContentPanel({ selectedTopic, notesData, loading, error,
           <CardContent className="p-6 lg:p-8">
             <div className="mb-6">
               <h1 className="font-serif text-2xl lg:text-3xl font-semibold tracking-wide text-foreground leading-relaxed mb-3">
-                {notesData.title || selectedTopic}
+                {displayTitle}
               </h1>
               {notesData.summary && (
                 <Badge variant="secondary" className="text-xs font-mono tracking-wide bg-secondary text-muted-foreground border-border">
@@ -106,7 +109,9 @@ export default function ContentPanel({ selectedTopic, notesData, loading, error,
             <div className="h-px w-full bg-border mb-6" />
 
             <div className="prose-content leading-relaxed tracking-wide">
-              {renderMarkdown(notesData.content || '')}
+              {displayContent ? renderMarkdown(displayContent) : (
+                <p className="text-sm text-muted-foreground">No content returned for this topic.</p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -117,54 +122,86 @@ export default function ContentPanel({ selectedTopic, notesData, loading, error,
 
 function renderMarkdown(text: string) {
   if (!text) return null
-  return (
-    <div className="space-y-2">
-      {text.split('\n').map((line, i) => {
-        if (line.startsWith('### '))
-          return (
-            <h4 key={i} className="font-serif font-semibold text-sm mt-4 mb-1 text-foreground">
-              {line.slice(4)}
-            </h4>
-          )
-        if (line.startsWith('## '))
-          return (
-            <h3 key={i} className="font-serif font-semibold text-base mt-5 mb-2 text-foreground border-b border-border pb-1">
-              {line.slice(3)}
-            </h3>
-          )
-        if (line.startsWith('# '))
-          return (
-            <h2 key={i} className="font-serif font-bold text-lg mt-6 mb-2 text-foreground">
-              {line.slice(2)}
-            </h2>
-          )
-        if (line.startsWith('- ') || line.startsWith('* '))
-          return (
-            <li key={i} className="ml-4 list-disc text-sm text-card-foreground leading-relaxed">
-              {formatInline(line.slice(2))}
-            </li>
-          )
-        if (/^\d+\.\s/.test(line))
-          return (
-            <li key={i} className="ml-4 list-decimal text-sm text-card-foreground leading-relaxed">
-              {formatInline(line.replace(/^\d+\.\s/, ''))}
-            </li>
-          )
-        if (line.startsWith('```'))
-          return (
-            <div key={i} className="bg-secondary rounded-lg px-3 py-1 border border-border">
-              <code className="text-xs font-mono text-muted-foreground">{line.replace(/```\w*/, '')}</code>
-            </div>
-          )
-        if (!line.trim()) return <div key={i} className="h-2" />
-        return (
-          <p key={i} className="text-sm text-card-foreground leading-relaxed">
-            {formatInline(line)}
-          </p>
-        )
-      })}
-    </div>
-  )
+
+  const lines = text.split('\n')
+  const elements: React.ReactNode[] = []
+  let i = 0
+
+  while (i < lines.length) {
+    const line = lines[i]
+
+    // Code block: collect all lines between ``` markers
+    if (line.startsWith('```')) {
+      const lang = line.slice(3).trim()
+      const codeLines: string[] = []
+      i++
+      while (i < lines.length && !lines[i].startsWith('```')) {
+        codeLines.push(lines[i])
+        i++
+      }
+      i++ // skip closing ```
+      elements.push(
+        <div key={elements.length} className="bg-secondary rounded-lg px-4 py-3 border border-border my-3 overflow-x-auto">
+          {lang && (
+            <div className="text-[10px] font-mono text-muted-foreground/60 mb-2 uppercase tracking-wider">{lang}</div>
+          )}
+          <pre className="text-xs font-mono text-muted-foreground whitespace-pre leading-relaxed">
+            {codeLines.join('\n')}
+          </pre>
+        </div>
+      )
+      continue
+    }
+
+    if (line.startsWith('#### ')) {
+      elements.push(
+        <h5 key={elements.length} className="font-serif font-semibold text-sm mt-3 mb-1 text-foreground">
+          {formatInline(line.slice(5))}
+        </h5>
+      )
+    } else if (line.startsWith('### ')) {
+      elements.push(
+        <h4 key={elements.length} className="font-serif font-semibold text-sm mt-4 mb-1 text-foreground">
+          {formatInline(line.slice(4))}
+        </h4>
+      )
+    } else if (line.startsWith('## ')) {
+      elements.push(
+        <h3 key={elements.length} className="font-serif font-semibold text-base mt-5 mb-2 text-foreground border-b border-border pb-1">
+          {formatInline(line.slice(3))}
+        </h3>
+      )
+    } else if (line.startsWith('# ')) {
+      elements.push(
+        <h2 key={elements.length} className="font-serif font-bold text-lg mt-6 mb-2 text-foreground">
+          {formatInline(line.slice(2))}
+        </h2>
+      )
+    } else if (line.startsWith('- ') || line.startsWith('* ')) {
+      elements.push(
+        <li key={elements.length} className="ml-4 list-disc text-sm text-card-foreground leading-relaxed">
+          {formatInline(line.slice(2))}
+        </li>
+      )
+    } else if (/^\d+\.\s/.test(line)) {
+      elements.push(
+        <li key={elements.length} className="ml-4 list-decimal text-sm text-card-foreground leading-relaxed">
+          {formatInline(line.replace(/^\d+\.\s/, ''))}
+        </li>
+      )
+    } else if (!line.trim()) {
+      elements.push(<div key={elements.length} className="h-2" />)
+    } else {
+      elements.push(
+        <p key={elements.length} className="text-sm text-card-foreground leading-relaxed">
+          {formatInline(line)}
+        </p>
+      )
+    }
+    i++
+  }
+
+  return <div className="space-y-1">{elements}</div>
 }
 
 function formatInline(text: string) {
